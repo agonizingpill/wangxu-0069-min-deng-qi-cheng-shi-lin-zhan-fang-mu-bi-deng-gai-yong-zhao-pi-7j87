@@ -57,6 +57,11 @@ def issue(conn,code,body):
     family(conn,code,lock=True)
     if body.previous_version!=version(conn,code):
         raise DomainError(409,"Shade batch revision conflict")
-    return conn.execute("INSERT INTO shade_lots VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
-                        (body.code,code,body.previous_version+1,body.mount_grade.value,body.color_k,
-                         body.transmittance,body.haze,body.rim_mm)).fetchone()
+    row=conn.execute("INSERT INTO shade_lots VALUES (%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *",
+                     (body.code,code,body.previous_version+1,body.mount_grade.value,body.color_k,
+                      body.transmittance,body.haze,body.rim_mm)).fetchone()
+    # A new batch supersedes every earlier card for this family; calculations still
+    # in flight are refused when they try to publish against the old version.
+    conn.execute("UPDATE tuning_cards SET status='retired', retired_at=now() "
+                 "WHERE family_code=%s AND status='issued'",(code,))
+    return row
